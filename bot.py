@@ -41,7 +41,7 @@ LIMIT = 2000
 HISTORY_LIMIT = 20
 MEMORY_CONTEXT_LIMIT = 20
 DB_PATH = os.getenv("MEMORY_DB_PATH", "/data/mimi_memory.db")
-
+CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID", "0"))
 
 def parse_ids(raw: str) -> tuple[set[int], list[str]]:
     """Numeric IDs, plus whatever else was typed (a username, a typo)."""
@@ -411,8 +411,11 @@ def register(tree: app_commands.CommandTree) -> None:
 
 class Bot(discord.Client):
     def __init__(self) -> None:
+        intents = discord.Intents.default()
+        intents.message_content = True
+
         super().__init__(
-            intents=discord.Intents.default(),
+            intents=intents,
             allowed_mentions=discord.AllowedMentions.none(),
         )
         self.tree = app_commands.CommandTree(self)
@@ -458,13 +461,20 @@ class Bot(discord.Client):
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot:
             return
-        if message.guild is not None and all(
-            user.id != self.user.id for user in message.mentions
+
+        in_chat_channel = message.channel.id == CHAT_CHANNEL_ID
+
+        if (
+            message.guild is not None
+            and not in_chat_channel
+            and all(user.id != self.user.id for user in message.mentions)
         ):
             return
+
         text = message.content.replace(f"<@{self.user.id}>", "").replace(
             f"<@!{self.user.id}>", ""
         ).strip()
+
         try:
             if not allowed(message.author, message.guild):
                 await message.reply(not_allowed(message.author))
@@ -485,6 +495,7 @@ class Bot(discord.Client):
                 message.channel,
                 message.guild,
             )
+
 
 
 def idle(reason: str) -> None:
